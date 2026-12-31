@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../../core/src/Ctrack.PluginKit/Ctrack.PluginKit.csproj" />
+    <ProjectReference Include="../Talerino.Bank/Talerino.Bank.csproj" />
+  </ItemGroup>
+</Project>

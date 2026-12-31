@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- For the test server and the check that every plugin has to pass. -->
+    <ProjectReference Include="../../core/tests/Ctrack.Tests/Ctrack.Tests.csproj" />
+    <ProjectReference Include="../../src/Talerino.Bank.Server/Talerino.Bank.Server.csproj" />
+    <ProjectReference Include="../../src/Talerino.Bank.Computer/Talerino.Bank.Computer.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ctrack-bank</AssemblyName>
+    <RootNamespace>Talerino.Bank.Computer</RootNamespace>
+    <!-- Released as one self-contained file per platform (see .github/workflows/release.yml). -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <!-- No packages: it holds the key to somebody's bank. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Talerino.Bank.Tests" />
+    <ProjectReference Include="../../core/src/Ctrack.AgentBase/Ctrack.AgentBase.csproj" />
+    <ProjectReference Include="../Talerino.Bank/Talerino.Bank.csproj" />
+  </ItemGroup>
+</Project>

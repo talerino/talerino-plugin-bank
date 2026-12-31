@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The plugin itself: the keys to people's banks and reading with them. The same code on the server (Talerino.Bank.Server) and on a
+       person's own computer (Talerino.Bank.Computer). No packages, so that it stays small enough to read in one go. -->
+  <ItemGroup>
+    <ProjectReference Include="../../core/src/Ctrack.Plugins/Ctrack.Plugins.csproj" />
+  </ItemGroup>
+</Project>
