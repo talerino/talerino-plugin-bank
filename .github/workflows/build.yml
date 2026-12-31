@@ -1,0 +1,91 @@
+name: build
+
+# Tests, the container, and ctrack-bank as one file for each system. Also the first half of a release (release.yml).
+on:
+  pull_request:
+  push: { branches: [main] }
+  workflow_call:
+    inputs:
+      build: { description: "The number that goes into the programs", type: string, required: true }
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  BUILD: ${{ inputs.build || 'dev' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: ci-only }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { submodules: true, persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73   # v6.1.0
+        with: { global-json-file: global.json }
+      - run: dotnet test tests/Talerino.Bank.Tests -c Release
+        env:
+          CTRACK_TEST_PG: Host=localhost;Username=postgres;Password=ci-only;Database=postgres
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { submodules: true, persist-credentials: false }
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1   # v4.4.0
+        with: { platforms: arm64 }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
+        with: { context: ., load: true, pull: true, tags: "ghcr.io/talerino/talerino-plugin-bank:ci" }
+      - run: bash deploy/plugin.test.sh
+      - name: For ARM too
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
+        with: { context: ., platforms: "linux/amd64,linux/arm64" }
+
+  program:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+    runs-on: ${{ matrix.os }}   # never self-hosted: the repository is public
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    env: { RID: "${{ matrix.rid }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { submodules: true, persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73   # v6.1.0
+        with: { global-json-file: global.json }
+      - name: Build
+        run: |
+          dotnet publish src/Talerino.Bank.Computer -c Release -r "$RID" --self-contained -p:CtrackBuild="$BUILD" -p:DebugType=none -o out
+          cp src/Talerino.Bank.Computer/README.txt LICENSE out/
+          ls -l out
+          SAYS=$(out/ctrack-bank --version | tr -d '\r'); echo "$SAYS"
+          [ "$SAYS" = "Talerino Agent - Bank, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
+      - name: Tests on Windows
+        if: runner.os == 'Windows'   # Linux: in the job test, with the database
+        run: dotnet test tests/Talerino.Bank.Tests -c Release --filter "FullyQualifiedName~BankComputerTests"
+      - name: The program itself
+        run: |
+          export CTRACK_BANK_HOME="$RUNNER_TEMP/bank-home"
+          out/ctrack-bank status
+          if out/ctrack-bank run; then echo "::error::runs without being paired"; exit 1; fi
+          if out/ctrack-bank pair http://example.com ABCD-2345; then echo "::error::takes an address without https"; exit 1; fi
+      - name: Package
+        run: |
+          NAME="ctrack-bank-$BUILD-$RID"; mv out "$NAME"
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -bso0 "$NAME.zip" "$NAME"; else chmod +x "$NAME/ctrack-bank"; tar -czf "$NAME.tar.gz" "$NAME"; fi
+          mkdir finished; mv "$NAME".zip "$NAME".tar.gz finished/ 2> /dev/null || true; ls -l finished; [ "$(ls finished | wc -l)" = 1 ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with: { name: "ctrack-bank-${{ matrix.rid }}", path: finished/*, retention-days: 7, if-no-files-found: error }

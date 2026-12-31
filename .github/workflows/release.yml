@@ -1,0 +1,64 @@
+name: release
+
+# By hand. Tests, then publishes the container and the programs under the next number: 101, 102 ... Nobody types one. Servers get it when Talerino's stack file
+# names it (docs/plugins.md there).
+on:
+  workflow_dispatch:
+    inputs:
+      to_try: { description: "Only to try out: Talerino tells nobody to get the program.", type: boolean, default: false }
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  number:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: { build: "${{ steps.take.outputs.build }}" }
+    steps:
+      - id: take
+        run: echo "build=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: number
+    uses: ./.github/workflows/build.yml
+    with: { build: "${{ needs.number.outputs.build }}" }
+
+  # The only job that may write packages and releases.
+  publish:
+    needs: [number, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write, packages: write }
+    env: { BUILD: "${{ needs.number.outputs.build }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { submodules: true, persist-credentials: false }
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1   # v4.4.0
+        with: { platforms: arm64 }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550   # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
+        with:
+          context: .
+          build-args: BUILD=${{ env.BUILD }}
+          platforms: linux/amd64,linux/arm64
+          pull: true
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ghcr.io/talerino/talerino-plugin-bank:${{ env.BUILD }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
+        with: { pattern: "ctrack-bank-*", path: files, merge-multiple: true }
+      - name: Release
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TO_TRY: "${{ inputs.to_try }}" }
+        run: |
+          PRE=(); [ "$TO_TRY" != true ] || PRE=(--prerelease)
+          ls -l files; [ "$(find files -type f | wc -l)" = 2 ] || { echo "::error::Expected exactly the two finished files"; exit 1; }
+          (cd files && sha256sum ctrack-bank-* > SHA256SUMS)
+          gh release create "bank-agent-$BUILD" "${PRE[@]}" --target "$GITHUB_SHA" --title "Bank, build $BUILD" \
+            --notes "The program that keeps the key to your bank on your own computer. Setup: README.txt in the download. For servers: \`ghcr.io/talerino/talerino-plugin-bank:$BUILD\`, which comes with Talerino." files/ctrack-bank-* files/SHA256SUMS

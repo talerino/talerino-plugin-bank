@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Talerino.Bank/Talerino.Bank.csproj" />
+  <Project Path="src/Talerino.Bank.Server/Talerino.Bank.Server.csproj" />
+  <Project Path="src/Talerino.Bank.Computer/Talerino.Bank.Computer.csproj" />
+  <Project Path="tests/Talerino.Bank.Tests/Talerino.Bank.Tests.csproj" />
+</Solution>
